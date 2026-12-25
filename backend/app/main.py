@@ -1,48 +1,26 @@
-"""
-backend/app/main.py
+"""Starts the API and serves the built dashboard on the same address."""
 
-Main FastAPI Application Entrypoint.
-"""
+import mimetypes
+from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
-from backend.app.core.config import settings
-from backend.app.api.endpoints.traffic import router as traffic_router
-from backend.app.database.session import Base, engine
+from fastapi.staticfiles import StaticFiles
 
-# Create DB tables
-try:
-    Base.metadata.create_all(bind=engine)
-except Exception as e:
-    print(f"[Main] Notice initializing database: {e}")
+from backend.app.api.endpoints.traffic import router
 
-app = FastAPI(
-    title=settings.PROJECT_NAME,
-    version=settings.VERSION,
-    openapi_url=f"{settings.API_V1_STR}/openapi.json",
-)
+DASHBOARD = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
-# Enable CORS for React frontend
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# Some Windows PCs label .js files as plain text, and browsers then refuse to run them
+mimetypes.add_type("text/javascript", ".js")
 
-app.include_router(traffic_router, prefix=settings.API_V1_STR)
+app = FastAPI(title="Traffic Congestion Prediction and Signal Control API", version="1.1.0")
+app.include_router(router, prefix="/api/v1")
 
 
-@app.get("/")
-def root():
-    return {
-        "message": "AI Traffic Congestion Prediction & Adaptive Signal Optimization API is operational",
-        "docs": "/docs",
-        "version": settings.VERSION,
-    }
+@app.get("/api/health")
+def health():
+    return {"status": "ok"}
 
 
-if __name__ == "__main__":
-    import uvicorn
-    uvicorn.run("backend.app.main:app", host="0.0.0.0", port=8000, reload=True)
+if DASHBOARD.exists():
+    app.mount("/", StaticFiles(directory=DASHBOARD, html=True))

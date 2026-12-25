@@ -1,17 +1,17 @@
 import React from 'react';
-import { IntersectionState } from '../types';
+import { IntersectionState, Level } from '../types';
 import { IntersectionVisualizer } from '../components/IntersectionVisualizer';
-import { Car, Clock, Zap, AlertTriangle, TrendingUp } from 'lucide-react';
+import { Car, Clock, Zap, TrendingUp } from 'lucide-react';
 
 interface OverviewPageProps {
   state: IntersectionState;
+  onLevel: (level: Level) => void;
 }
 
-export const OverviewPage: React.FC<OverviewPageProps> = ({ state }) => {
-  const north = state.directions.NORTH || { vehicle_count: 0, queue_length: 0, congestion_score: 0, average_speed_kmh: 0 };
-  const south = state.directions.SOUTH || { vehicle_count: 0, queue_length: 0, congestion_score: 0, average_speed_kmh: 0 };
-  const east  = state.directions.EAST  || { vehicle_count: 0, queue_length: 0, congestion_score: 0, average_speed_kmh: 0 };
-  const west  = state.directions.WEST  || { vehicle_count: 0, queue_length: 0, congestion_score: 0, average_speed_kmh: 0 };
+const LEVELS: [Level, string][] = [['quiet', 'Quiet'], ['normal', 'Normal'], ['rush', 'Rush hour']];
+
+export const OverviewPage: React.FC<OverviewPageProps> = ({ state, onLevel }) => {
+  const { NORTH: north, SOUTH: south, EAST: east, WEST: west } = state.directions;
 
   const totalVehicles = north.vehicle_count + south.vehicle_count + east.vehicle_count + west.vehicle_count;
   const totalQueue = north.queue_length + south.queue_length + east.queue_length + west.queue_length;
@@ -19,6 +19,16 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ state }) => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+        <span style={{ marginRight: '6px' }}>Traffic level</span>
+        {LEVELS.map(([level, label]) => (
+          <button key={level} className="choice" aria-pressed={state.level === level} onClick={() => onLevel(level)}>{label}</button>
+        ))}
+        <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginLeft: '6px' }}>
+          Changes show within about 30 seconds
+        </span>
+      </div>
+
       {/* Top Metric Cards */}
       <div className="grid-4">
         <div className="glass-panel" style={{ padding: '20px', display: 'flex', alignItems: 'center', gap: '16px' }}>
@@ -26,7 +36,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ state }) => {
             <Car size={28} />
           </div>
           <div>
-            <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Total Active Vehicles</div>
+            <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Vehicles on the road</div>
             <div style={{ fontSize: '1.75rem', fontWeight: 700, fontFamily: 'var(--font-mono)' }}>{totalVehicles}</div>
           </div>
         </div>
@@ -36,7 +46,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ state }) => {
             <Clock size={28} />
           </div>
           <div>
-            <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Queued Vehicles</div>
+            <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Vehicles in the queues</div>
             <div style={{ fontSize: '1.75rem', fontWeight: 700, fontFamily: 'var(--font-mono)' }}>{totalQueue}</div>
           </div>
         </div>
@@ -58,7 +68,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ state }) => {
           <div>
             <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Active Signal Phase</div>
             <div style={{ fontSize: '1.5rem', fontWeight: 700 }}>
-              {state.current_phase} Green
+              {state.changing ? 'Changing' : `${state.current_phase} Green`}
             </div>
           </div>
         </div>
@@ -69,19 +79,19 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ state }) => {
         <IntersectionVisualizer state={state} />
 
         <div className="glass-panel" style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <h3 style={{ fontSize: '1rem', fontWeight: 600 }}>Directional Congestion Status</h3>
+          <h3 style={{ fontSize: '1rem', fontWeight: 600 }}>Congestion on each approach</h3>
 
           {[
-            { direction: 'North', ...north },
-            { direction: 'South', ...south },
-            { direction: 'East', ...east },
-            { direction: 'West', ...west },
+            { ...north, direction: 'North' },
+            { ...south, direction: 'South' },
+            { ...east, direction: 'East' },
+            { ...west, direction: 'West' },
           ].map((d) => (
             <div key={d.direction} className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontWeight: 600 }}>{d.direction} Approach</span>
                 <span className={`badge ${d.congestion_score > 60 ? 'badge-red' : d.congestion_score > 30 ? 'badge-amber' : 'badge-green'}`}>
-                  {d.congestion_score}% Congestion
+                  Score {d.congestion_score}/100
                 </span>
               </div>
               

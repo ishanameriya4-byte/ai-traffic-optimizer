@@ -1,127 +1,79 @@
 """
 ml/training/train.py
 
-Trains traffic congestion prediction models for +5min, +10min, and +15min horizons.
-Saves model joblib artifacts to experiments/results/models/ and prints evaluation metrics.
+Trains one XGBoost model for each horizon (5, 10 and 15 minutes) and measures the error
+on simulated runs the models have never seen.
+
+Every score is also compared with a simple guess, "congestion stays as it is now". A model
+is only useful if it beats that guess.
 
 Usage:
-    python ml/training/train.py
+    python -m ml.training.train
 """
 
 from __future__ import annotations
+
 import json
-import sys
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent.parent
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-
-import joblib
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import RandomForestRegressor
-from sklearn.linear_model import Ridge
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
-from sklearn.model_selection import train_test_split
+from xgboost import XGBRegressor
 
-try:
-    from xgboost import XGBRegressor
-    HAS_XGB = True
-except ImportError:
-    HAS_XGB = False
-
-from ml.prediction.synthetic_data import generate_traffic_dataset
+from ml.prediction.predictor import FEATURE_NAMES, HORIZONS, MODELS_DIR, model_path
+from ml.prediction.synthetic_data import DATASET, generate_traffic_dataset
 
 
-ROOT = Path(__file__).resolve().parent.parent.parent
-MODELS_DIR = ROOT / "experiments" / "results" / "models"
-MODELS_DIR.mkdir(parents=True, exist_ok=True)
-
-FEATURES = [
-    "vehicle_count", "queue_length", "average_speed_kmh",
-    "occupancy", "density_veh_km", "waiting_time_sec", "congestion_score_current"
-]
+def scores(actual, predicted) -> dict:
+    return {
+        "mae": round(float(mean_absolute_error(actual, predicted)), 2),
+        "rmse": round(float(np.sqrt(mean_squared_error(actual, predicted))), 2),
+        "r2_score": round(float(r2_score(actual, predicted)), 3),
+    }
 
 
-def train_models():
-    print("=" * 60)
-    print("AI Traffic Optimizer — Congestion Prediction Model Training")
-    print("=" * 60)
-
-    # 1. Load or generate dataset
-    data_csv = ROOT / "datasets" / "processed" / "synthetic_traffic_dataset.csv"
-    if data_csv.exists():
-        df = pd.read_csv(data_csv)
-        print(f"[Train] Loaded dataset from {data_csv.name} ({len(df)} rows)")
+def train_models() -> dict:
+    if DATASET.exists():
+        data = pd.read_csv(DATASET)
     else:
-        print("[Train] Generating synthetic traffic dataset...")
-        df = generate_traffic_dataset(num_samples=4000)
-        data_csv.parent.mkdir(parents=True, exist_ok=True)
-        df.to_csv(data_csv, index=False)
+        data = generate_traffic_dataset()
+        DATASET.parent.mkdir(parents=True, exist_ok=True)
+        data.to_csv(DATASET, index=False)
 
-    X = df[FEATURES]
-    metrics_report = {}
+    # Split by run, not by row. Rows a minute apart look alike, so a random split would
+    # put near-copies of the training rows in the test set and make the error look too low.
+    test_runs = data["run"] >= data["run"].max() * 0.8
+    train, test = data[~test_runs], data[test_runs]
+    MODELS_DIR.mkdir(parents=True, exist_ok=True)
 
-    for h in [5, 10, 15]:
-        target_col = f"target_congestion_{h}min"
-        y = df[target_col]
-
-        X_train, X_test, y_train, y_test = train_test_split(
-            X, y, test_size=0.2, random_state=42
-        )
-
-        print(f"\n--- Training Horizon: +{h}min ---")
-
-        if HAS_XGB:
-            model = XGBRegressor(
-                n_estimators=300,
-                learning_rate=0.05,
-                max_depth=5,
-                random_state=42,
-                n_jobs=-1
-            )
-            model_name = "xgboost"
-        else:
-            model = RandomForestRegressor(
-                n_estimators=150,
-                max_depth=10,
-                random_state=42,
-                n_jobs=-1
-            )
-            model_name = "random_forest"
-
-        model.fit(X_train, y_train)
-        y_pred = model.predict(X_test)
-
-        mae = float(mean_absolute_error(y_test, y_pred))
-        rmse = float(np.sqrt(mean_squared_error(y_test, y_pred)))
-        r2 = float(r2_score(y_test, y_pred))
-
-        print(f"  Model: {model_name.upper()}")
-        print(f"  MAE:  {mae:.3f}")
-        print(f"  RMSE: {rmse:.3f}")
-        print(f"  R²:   {r2:.3f}")
-
-        # Save model artifact
-        save_path = MODELS_DIR / f"{model_name}_horizon_{h}min.joblib"
-        joblib.dump(model, save_path)
-        print(f"  Saved model: {save_path.name}")
-
-        metrics_report[f"horizon_{h}min"] = {
-            "model_type": model_name,
-            "mae": round(mae, 4),
-            "rmse": round(rmse, 4),
-            "r2_score": round(r2, 4),
-            "num_train": len(X_train),
-            "num_test": len(X_test),
+    metrics, importance = {}, {}
+    for h in HORIZONS:
+        target = f"target_congestion_{h}min"
+        model = XGBRegressor(n_estimators=250, learning_rate=0.04, max_depth=4, subsample=0.8,
+                             colsample_bytree=0.8, min_child_weight=20, random_state=42)
+        model.fit(train[FEATURE_NAMES].to_numpy(), train[target])
+        model.save_model(model_path(h))
+        metrics[f"horizon_{h}min"] = {
+            "model": scores(test[target], model.predict(test[FEATURE_NAMES].to_numpy())),
+            "no_change_guess": scores(test[target], test["congestion_score_current"]),
+            # The same errors for each kind of lights
+            "by_lights": {kind: {"model": scores(part[target], model.predict(part[FEATURE_NAMES].to_numpy())),
+                                 "no_change_guess": scores(part[target], part["congestion_score_current"])}
+                          for kind, part in test.groupby("controller")},
+            "test_runs": int(test["run"].nunique()), "num_train": len(train), "num_test": len(test),
         }
+        importance[f"horizon_{h}min"] = {
+            name: round(float(v), 3) for name, v in zip(FEATURE_NAMES, model.feature_importances_)}
 
-    # Save metrics report JSON
-    report_path = MODELS_DIR / "training_metrics.json"
-    report_path.write_text(json.dumps(metrics_report, indent=2), encoding="utf-8")
-    print(f"\n[DONE] Saved training metrics to {report_path.name}")
+    (MODELS_DIR / "training_metrics.json").write_text(json.dumps(metrics, indent=2))
+    (MODELS_DIR / "feature_importance.json").write_text(json.dumps(importance, indent=2))
+    return metrics
 
 
 if __name__ == "__main__":
-    train_models()
+    for name, result in train_models().items():
+        print(name)
+        for who in ("model", "no_change_guess"):
+            print(f"  {who:16}", result[who])
+            for kind, part in result["by_lights"].items():
+                print(f"    {kind:14}", part[who])

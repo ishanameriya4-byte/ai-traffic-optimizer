@@ -1,0 +1,270 @@
+{
+  "seeds": 20,
+  "duration_sec": 3600,
+  "rows": [
+    {
+      "scenario": "low",
+      "fixed": {
+        "avg_waiting_time_sec": 16.5,
+        "avg_queue_length": 0.9,
+        "throughput": 197.3,
+        "avg_speed_kmh": 28.1,
+        "total_stops": 114.8
+      },
+      "tuned": {
+        "avg_waiting_time_sec": 7.3,
+        "avg_queue_length": 0.4,
+        "throughput": 198.2,
+        "avg_speed_kmh": 36.9,
+        "total_stops": 138.2
+      },
+      "adaptive_no_forecast": {
+        "avg_waiting_time_sec": 4.6,
+        "avg_queue_length": 0.3,
+        "throughput": 198.7,
+        "avg_speed_kmh": 40.6,
+        "total_stops": 118.2
+      },
+      "adaptive": {
+        "avg_waiting_time_sec": 4.6,
+        "avg_queue_length": 0.3,
+        "throughput": 198.7,
+        "avg_speed_kmh": 40.6,
+        "total_stops": 118.2
+      },
+      "less_waiting_than_tuned_pct": 37.0,
+      "runs_better_than_tuned": 20
+    },
+    {
+      "scenario": "balanced",
+      "fixed": {
+        "avg_waiting_time_sec": 17.3,
+        "avg_queue_length": 3.8,
+        "throughput": 787.4,
+        "avg_speed_kmh": 27.5,
+        "total_stops": 507.9
+      },
+      "tuned": {
+        "avg_waiting_time_sec": 8.2,
+        "avg_queue_length": 1.8,
+        "throughput": 791.0,
+        "avg_speed_kmh": 35.8,
+        "total_stops": 609.3
+      },
+      "adaptive_no_forecast": {
+        "avg_waiting_time_sec": 7.7,
+        "avg_queue_length": 1.7,
+        "throughput": 791.7,
+        "avg_speed_kmh": 36.4,
+        "total_stops": 598.9
+      },
+      "adaptive": {
+        "avg_waiting_time_sec": 7.6,
+        "avg_queue_length": 1.7,
+        "throughput": 791.7,
+        "avg_speed_kmh": 36.4,
+        "total_stops": 598.1
+      },
+      "less_waiting_than_tuned_pct": 7.3,
+      "runs_better_than_tuned": 16
+    },
+    {
+      "scenario": "north_heavy",
+      "fixed": {
+        "avg_waiting_time_sec": 19.6,
+        "avg_queue_length": 5.4,
+        "throughput": 978.2,
+        "avg_speed_kmh": 26.0,
+        "total_stops": 700.9
+      },
+      "tuned": {
+        "avg_waiting_time_sec": 9.3,
+        "avg_queue_length": 2.6,
+        "throughput": 983.9,
+        "avg_speed_kmh": 34.5,
+        "total_stops": 764.0
+      },
+      "adaptive_no_forecast": {
+        "avg_waiting_time_sec": 8.3,
+        "avg_queue_length": 2.3,
+        "throughput": 986.0,
+        "avg_speed_kmh": 35.6,
+        "total_stops": 782.3
+      },
+      "adaptive": {
+        "avg_waiting_time_sec": 8.3,
+        "avg_queue_length": 2.3,
+        "throughput": 986.1,
+        "avg_speed_kmh": 35.7,
+        "total_stops": 781.4
+      },
+      "less_waiting_than_tuned_pct": 10.8,
+      "runs_better_than_tuned": 19
+    },
+    {
+      "scenario": "east_heavy",
+      "fixed": {
+        "avg_waiting_time_sec": 19.2,
+        "avg_queue_length": 5.3,
+        "throughput": 983.6,
+        "avg_speed_kmh": 26.2,
+        "total_stops": 705.5
+      },
+      "tuned": {
+        "avg_waiting_time_sec": 9.4,
+        "avg_queue_length": 2.6,
+        "throughput": 985.4,
+        "avg_speed_kmh": 34.4,
+        "total_stops": 769.1
+      },
+      "adaptive_no_forecast": {
+        "avg_waiting_time_sec": 8.3,
+        "avg_queue_length": 2.3,
+        "throughput": 986.6,
+        "avg_speed_kmh": 35.6,
+        "total_stops": 784.8
+      },
+      "adaptive": {
+        "avg_waiting_time_sec": 8.3,
+        "avg_queue_length": 2.3,
+        "throughput": 986.7,
+        "avg_speed_kmh": 35.7,
+        "total_stops": 783.8
+      },
+      "less_waiting_than_tuned_pct": 11.7,
+      "runs_better_than_tuned": 20
+    },
+    {
+      "scenario": "peak_hour",
+      "fixed": {
+        "avg_waiting_time_sec": 20.2,
+        "avg_queue_length": 8.9,
+        "throughput": 1572.0,
+        "avg_speed_kmh": 25.6,
+        "total_stops": 1190.4
+      },
+      "tuned": {
+        "avg_waiting_time_sec": 11.5,
+        "avg_queue_length": 5.1,
+        "throughput": 1579.3,
+        "avg_speed_kmh": 32.2,
+        "total_stops": 1317.7
+      },
+      "adaptive_no_forecast": {
+        "avg_waiting_time_sec": 10.1,
+        "avg_queue_length": 4.5,
+        "throughput": 1581.8,
+        "avg_speed_kmh": 33.6,
+        "total_stops": 1369.2
+      },
+      "adaptive": {
+        "avg_waiting_time_sec": 9.9,
+        "avg_queue_length": 4.4,
+        "throughput": 1581.8,
+        "avg_speed_kmh": 33.9,
+        "total_stops": 1370.8
+      },
+      "less_waiting_than_tuned_pct": 13.9,
+      "runs_better_than_tuned": 20
+    },
+    {
+      "scenario": "surge",
+      "fixed": {
+        "avg_waiting_time_sec": 19.9,
+        "avg_queue_length": 6.7,
+        "throughput": 1189.0,
+        "avg_speed_kmh": 25.8,
+        "total_stops": 876.1
+      },
+      "tuned": {
+        "avg_waiting_time_sec": 9.4,
+        "avg_queue_length": 3.1,
+        "throughput": 1197.8,
+        "avg_speed_kmh": 34.4,
+        "total_stops": 952.4
+      },
+      "adaptive_no_forecast": {
+        "avg_waiting_time_sec": 8.7,
+        "avg_queue_length": 2.9,
+        "throughput": 1201.0,
+        "avg_speed_kmh": 35.2,
+        "total_stops": 981.6
+      },
+      "adaptive": {
+        "avg_waiting_time_sec": 8.6,
+        "avg_queue_length": 2.9,
+        "throughput": 1201.0,
+        "avg_speed_kmh": 35.3,
+        "total_stops": 981.2
+      },
+      "less_waiting_than_tuned_pct": 8.5,
+      "runs_better_than_tuned": 19
+    },
+    {
+      "scenario": "uneven",
+      "fixed": {
+        "avg_waiting_time_sec": 19.4,
+        "avg_queue_length": 4.8,
+        "throughput": 881.8,
+        "avg_speed_kmh": 26.1,
+        "total_stops": 638.4
+      },
+      "tuned": {
+        "avg_waiting_time_sec": 10.1,
+        "avg_queue_length": 2.5,
+        "throughput": 888.4,
+        "avg_speed_kmh": 33.7,
+        "total_stops": 709.5
+      },
+      "adaptive_no_forecast": {
+        "avg_waiting_time_sec": 8.7,
+        "avg_queue_length": 2.1,
+        "throughput": 888.5,
+        "avg_speed_kmh": 35.2,
+        "total_stops": 727.7
+      },
+      "adaptive": {
+        "avg_waiting_time_sec": 8.6,
+        "avg_queue_length": 2.1,
+        "throughput": 888.6,
+        "avg_speed_kmh": 35.3,
+        "total_stops": 727.8
+      },
+      "less_waiting_than_tuned_pct": 14.9,
+      "runs_better_than_tuned": 20
+    },
+    {
+      "scenario": "changing",
+      "fixed": {
+        "avg_waiting_time_sec": 22.5,
+        "avg_queue_length": 9.0,
+        "throughput": 1423.5,
+        "avg_speed_kmh": 24.3,
+        "total_stops": 1127.8
+      },
+      "tuned": {
+        "avg_waiting_time_sec": 30.1,
+        "avg_queue_length": 12.1,
+        "throughput": 1428.0,
+        "avg_speed_kmh": 21.4,
+        "total_stops": 1259.0
+      },
+      "adaptive_no_forecast": {
+        "avg_waiting_time_sec": 9.3,
+        "avg_queue_length": 3.7,
+        "throughput": 1430.2,
+        "avg_speed_kmh": 34.5,
+        "total_stops": 1203.5
+      },
+      "adaptive": {
+        "avg_waiting_time_sec": 9.2,
+        "avg_queue_length": 3.7,
+        "throughput": 1430.5,
+        "avg_speed_kmh": 34.6,
+        "total_stops": 1204.3
+      },
+      "less_waiting_than_tuned_pct": 69.4,
+      "runs_better_than_tuned": 20
+    }
+  ]
+}

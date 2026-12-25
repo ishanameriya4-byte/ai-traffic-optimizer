@@ -1,43 +1,47 @@
 import React, { useState } from 'react';
-import { Play, RotateCcw, CheckCircle } from 'lucide-react';
-import { fetchBenchmarkComparison } from '../services/api';
+import { Play } from 'lucide-react';
+import { fetchComparison } from '../services/api';
+import { Comparison } from '../types';
+
+const change = (pct: number) => `${Math.abs(pct)}% ${pct >= 0 ? 'less' : 'more'} waiting`;
 
 export const SimulationPage: React.FC = () => {
-  const [scenario, setScenario] = useState('north_heavy');
-  const [controller, setController] = useState('adaptive');
+  const [scenario, setScenario] = useState('changing');
   const [isRunning, setIsRunning] = useState(false);
-  const [result, setResult] = useState<any>(null);
+  const [result, setResult] = useState<Comparison | null>(null);
+  const [error, setError] = useState('');
 
   const scenarios = [
-    { id: 'low', name: 'Scenario 1: Low Traffic (~200 veh/hr)' },
-    { id: 'balanced', name: 'Scenario 2: Balanced (~800 veh/hr)' },
-    { id: 'north_heavy', name: 'Scenario 3: North-Heavy (~1000 veh/hr)' },
-    { id: 'east_heavy', name: 'Scenario 4: East-Heavy (~1000 veh/hr)' },
-    { id: 'peak_hour', name: 'Scenario 5: Peak Hour (~1600 veh/hr)' },
-    { id: 'surge', name: 'Scenario 6: Traffic Surge at t=300s' },
-    { id: 'uneven', name: 'Scenario 7: Uneven Distribution' },
+    { id: 'low', name: 'Low traffic, 200 cars per hour' },
+    { id: 'balanced', name: 'Balanced, 800 cars per hour' },
+    { id: 'north_heavy', name: 'Busy north side, 1000 cars per hour' },
+    { id: 'east_heavy', name: 'Busy east side, 1000 cars per hour' },
+    { id: 'peak_hour', name: 'Peak hour, 1600 cars per hour' },
+    { id: 'surge', name: 'Sudden surge after 5 minutes' },
+    { id: 'uneven', name: 'Uneven, 900 cars per hour' },
+    { id: 'changing', name: 'Changing, the rush moves from north/south to east/west' },
   ];
 
   const handleRun = async () => {
     setIsRunning(true);
-    const data = await fetchBenchmarkComparison(scenario);
-    setTimeout(() => {
-      setResult(data);
-      setIsRunning(false);
-    }, 1200);
+    setError('');
+    try {
+      setResult(await fetchComparison(scenario, Math.floor(Math.random() * 100000)));
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    setIsRunning(false);
   };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
       <div className="glass-panel" style={{ padding: '24px' }}>
-        <h3 style={{ fontSize: '1.1rem', fontWeight: 600, marginBottom: '8px' }}>SUMO Simulation Control Panel</h3>
+        <h3 style={{ fontSize: '1.1rem', fontWeight: 600, marginBottom: '8px' }}>Run a simulation</h3>
         <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '20px' }}>
-          Select demand scenario and signal controller strategy to execute SUMO / TraCI micro-simulation experiments.
+          Simulates one hour of random traffic three times with the same cars: with 45-second lights, with well-timed fixed lights, and with adaptive lights.
         </p>
 
-        <div className="grid-2">
-          <div>
-            <label style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '8px' }}>Traffic Scenario Demand Profile</label>
+        <label style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '8px' }}>Traffic</label>
             <select
               value={scenario}
               onChange={(e) => setScenario(e.target.value)}
@@ -56,45 +60,6 @@ export const SimulationPage: React.FC = () => {
                 <option key={s.id} value={s.id} style={{ background: '#121824' }}>{s.name}</option>
               ))}
             </select>
-          </div>
-
-          <div>
-            <label style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '8px' }}>Signal Controller Strategy</label>
-            <div style={{ display: 'flex', gap: '10px' }}>
-              <button
-                onClick={() => setController('fixed')}
-                style={{
-                  flex: 1,
-                  padding: '12px',
-                  borderRadius: '10px',
-                  border: controller === 'fixed' ? '1px solid var(--accent-blue)' : '1px solid var(--border-color)',
-                  background: controller === 'fixed' ? 'rgba(59, 130, 246, 0.2)' : 'transparent',
-                  color: '#fff',
-                  cursor: 'pointer',
-                  fontWeight: controller === 'fixed' ? 600 : 400,
-                }}
-              >
-                Fixed-Time (45s/45s)
-              </button>
-
-              <button
-                onClick={() => setController('adaptive')}
-                style={{
-                  flex: 1,
-                  padding: '12px',
-                  borderRadius: '10px',
-                  border: controller === 'adaptive' ? '1px solid var(--accent-green)' : '1px solid var(--border-color)',
-                  background: controller === 'adaptive' ? 'rgba(16, 185, 129, 0.2)' : 'transparent',
-                  color: '#fff',
-                  cursor: 'pointer',
-                  fontWeight: controller === 'adaptive' ? 600 : 400,
-                }}
-              >
-                AI Adaptive Controller
-              </button>
-            </div>
-          </div>
-        </div>
 
         <button
           onClick={handleRun}
@@ -117,47 +82,30 @@ export const SimulationPage: React.FC = () => {
             boxShadow: '0 4px 20px rgba(59, 130, 246, 0.3)',
           }}
         >
-          <Play size={20} /> {isRunning ? 'Running SUMO Simulation TraCI Loop...' : 'Execute Simulation Run'}
+          <Play size={20} /> {isRunning ? 'Simulating…' : 'Run simulation'}
         </button>
       </div>
 
+      {error && <div className="glass-panel" style={{ padding: '24px' }}>{error}</div>}
+
       {result && (
         <div className="glass-panel" style={{ padding: '24px' }}>
-          <h3 style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <CheckCircle color="var(--accent-green)" /> Simulation Benchmark Output ({result.scenario})
-          </h3>
-
+          <h3 style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '16px' }}>Average wait per car</h3>
           <div className="grid-3">
-            <div className="glass-card">
-              <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Avg Waiting Time</div>
-              <div style={{ fontSize: '1.5rem', fontWeight: 700, margin: '6px 0', fontFamily: 'var(--font-mono)' }}>
-                {result.adaptive.avg_waiting_time_sec}s
+            {([['Fixed, 45 seconds', result.fixed], ['Fixed, well timed', result.tuned], ['Adaptive', result.adaptive]] as const).map(([name, r]) => (
+              <div key={name} className="glass-card">
+                <div style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>{name}</div>
+                <div style={{ fontSize: '1.6rem', fontWeight: 700, margin: '6px 0', fontFamily: 'var(--font-mono)' }}>{r.avg_waiting_time_sec} s</div>
+                <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+                  {r.avg_queue_length} cars queued on average, {r.throughput} got through
+                </div>
               </div>
-              <div style={{ fontSize: '0.8rem', color: 'var(--accent-green)' }}>
-                ⚡ -{result.improvement_waiting_time_pct}% vs Fixed ({result.fixed.avg_waiting_time_sec}s)
-              </div>
-            </div>
-
-            <div className="glass-card">
-              <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Avg Queue Length</div>
-              <div style={{ fontSize: '1.5rem', fontWeight: 700, margin: '6px 0', fontFamily: 'var(--font-mono)' }}>
-                {result.adaptive.avg_queue_length} veh
-              </div>
-              <div style={{ fontSize: '0.8rem', color: 'var(--accent-green)' }}>
-                ⚡ -{result.improvement_queue_length_pct}% vs Fixed ({result.fixed.avg_queue_length} veh)
-              </div>
-            </div>
-
-            <div className="glass-card">
-              <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Total Vehicle Throughput</div>
-              <div style={{ fontSize: '1.5rem', fontWeight: 700, margin: '6px 0', fontFamily: 'var(--font-mono)' }}>
-                {result.adaptive.throughput}
-              </div>
-              <div style={{ fontSize: '0.8rem', color: 'var(--accent-blue)' }}>
-                +8% throughput increase
-              </div>
-            </div>
+            ))}
           </div>
+          <p style={{ marginTop: '16px', color: 'var(--text-secondary)' }}>
+            Adaptive lights: {change(result.less_waiting_than_tuned_pct)} than well-timed fixed lights,
+            and {change(result.less_waiting_than_fixed_pct)} than 45-second lights.
+          </p>
         </div>
       )}
     </div>

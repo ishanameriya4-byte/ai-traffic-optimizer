@@ -1,118 +1,73 @@
-"""
-backend/app/api/endpoints/traffic.py
+"""API of the dashboard: live junction, forecasts, signal decision and comparisons."""
 
-REST API endpoints for live traffic metrics, congestion predictions, signal decisions,
-SUMO simulation runner, and experiments benchmarks.
-"""
+import json
 
-from fastapi import APIRouter, Depends, Query
-from typing import List, Dict
+from fastapi import APIRouter, Query
 
 from backend.app.schemas.traffic import (
-    IntersectionStateResponse,
-    PredictionResponse,
-    SignalDecisionResponse,
-    SimulationRunRequest,
-    SimulationRunResponse,
-    BenchmarkComparisonResponse,
+    Comparison, Decision, Direction, ForecastCheck, IntersectionState, Level, Scenario,
 )
-from backend.app.services.simulation_service import simulation_service
+from backend.app.services.simulation_service import compare, live
+from ml.prediction.predictor import MODELS_DIR, ROOT
 
 router = APIRouter()
 
 
-@router.get("/intersections/main/state")
-def get_intersection_state():
-    """Get real-time intersection status, active signal phase, and directional metrics."""
-    return simulation_service.get_current_intersection_state()
+def saved_json(path):
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
-@router.get("/predictions", response_model=List[PredictionResponse])
-def get_congestion_predictions():
-    """Get +5m, +10m, +15m ML congestion forecasts for all 4 approaches."""
-    state = simulation_service.get_current_intersection_state()
-    res = []
-    for d_name, info in state["directions"].items():
-        curr = info["congestion_score"]
-        pred5 = info["predicted_score_5min"]
-        pred10 = round(min(100.0, pred5 * 1.05), 1)
-        pred15 = round(min(100.0, pred5 * 1.10), 1)
-
-        risk = "LOW"
-        if pred5 > 75:
-            risk = "SEVERE"
-        elif pred5 > 50:
-            risk = "HIGH"
-        elif pred5 > 25:
-            risk = "MODERATE"
-
-        res.append({
-            "direction": d_name,
-            "current_score": curr,
-            "forecast_5min": pred5,
-            "forecast_10min": pred10,
-            "forecast_15min": pred15,
-            "risk_level": risk,
-        })
-    return res
+@router.get("/intersections/main/state", response_model=IntersectionState)
+def intersection_state():
+    """The live junction: queues, forecasts for each approach, and the signal decision."""
+    return live.state()
 
 
-@router.get("/predictions/shap")
-def get_shap_feature_importance():
-    """Get SHAP feature importance weights for ML congestion prediction."""
-    return {
-        "features": [
-            {"feature": "vehicle_count", "importance": 0.838},
-            {"feature": "congestion_score_current", "importance": 0.036},
-            {"feature": "occupancy", "importance": 0.035},
-            {"feature": "waiting_time_sec", "importance": 0.032},
-            {"feature": "queue_length", "importance": 0.029},
-            {"feature": "average_speed_kmh", "importance": 0.029},
-            {"feature": "density_veh_km", "importance": 0.001},
-        ]
-    }
+@router.get("/predictions", response_model=list[Direction])
+def predictions():
+    """Congestion forecasts 5, 10 and 15 minutes ahead for the four approaches."""
+    return list(live.state()["directions"].values())
 
 
-@router.get("/signals/decision")
-def get_latest_signal_decision():
-    """Get latest adaptive signal decision and explanation rationale."""
-    state = simulation_service.get_current_intersection_state()
-    return state["decision"]
+@router.put("/intersections/main/level", response_model=IntersectionState)
+def set_traffic_level(level: Level):
+    """Make the live junction quieter or busier."""
+    live.set_level(level)
+    return live.state()
 
 
-@router.post("/simulation/run", response_model=SimulationRunResponse)
-def run_simulation(req: SimulationRunRequest):
-    """Execute simulation run under selected traffic scenario & controller."""
-    bench = simulation_service.get_benchmark_comparison(req.scenario)
-    data = bench["adaptive"] if req.controller == "adaptive" else bench["fixed"]
-
-    return {
-        "run_id": f"run_{req.scenario}_{req.controller}_{req.seed}",
-        "scenario": req.scenario,
-        "controller": req.controller,
-        "seed": req.seed,
-        "avg_waiting_time_sec": data["avg_waiting_time_sec"],
-        "avg_queue_length": data["avg_queue_length"],
-        "throughput": data["throughput"],
-        "avg_speed_kmh": data["avg_speed_kmh"],
-        "total_stops": data["total_stops"],
-        "summary": f"Completed 3600s simulation for scenario {req.scenario} using {req.controller} controller."
-    }
+@router.get("/predictions/check", response_model=ForecastCheck)
+def forecast_check():
+    """The last hour of the live junction: 5-minute forecasts and what really happened."""
+    return live.forecast_check()
 
 
-@router.get("/experiments/benchmark", response_model=BenchmarkComparisonResponse)
-def get_benchmark_comparison(scenario: str = Query("north_heavy")):
-    """Get comparative benchmark metrics (Fixed-time vs AI Adaptive)."""
-    return simulation_service.get_benchmark_comparison(scenario)
+@router.get("/predictions/metrics")
+def prediction_metrics():
+    """MAE, RMSE and R-squared of each model on test runs, next to the no-change guess."""
+    return saved_json(MODELS_DIR / "training_metrics.json")
 
 
-@router.get("/video/sample-detections")
-def get_sample_video_detections():
-    """Get sample video vehicle detection & tracking telemetry records."""
-    return {
-        "fps": 30.0,
-        "total_frames": 300,
-        "class_breakdown": {"car": 142, "motorcycle": 28, "bus": 12, "truck": 18},
-        "average_detected_speed_kmh": 28.4,
-        "active_tracks_count": 14,
-    }
+@router.get("/predictions/importance")
+def feature_importance():
+    """How much each input matters to each model (XGBoost gain, adds up to 1)."""
+    return saved_json(MODELS_DIR / "feature_importance.json")
+
+
+@router.get("/signals/decision", response_model=Decision)
+def signal_decision():
+    """Which light should be green now, for how long, and why."""
+    return live.state()["decision"]
+
+
+@router.get("/simulation/compare", response_model=Comparison)
+def run_comparison(scenario: Scenario = "balanced", seed: int = Query(42, ge=0, le=1_000_000),
+                   duration_sec: int = Query(3600, ge=600, le=7200)):
+    """Simulate the same traffic with 45-second, tuned fixed-time and adaptive signals."""
+    return compare(scenario, seed, duration_sec)
+
+
+@router.get("/experiments/benchmarks")
+def benchmarks():
+    """Saved averages for all scenarios, made by experiments/run_benchmarks.py."""
+    return saved_json(ROOT / "experiments" / "results" / "benchmarks.json")

@@ -1,0 +1,38 @@
+{
+  "horizon_5min": {
+    "vehicle_count": 0.501,
+    "queue_length": 0.036,
+    "average_speed_kmh": 0.004,
+    "occupancy": 0.007,
+    "density_veh_km": 0.377,
+    "waiting_time_sec": 0.02,
+    "congestion_score_current": 0.01,
+    "arrivals_last_5min": 0.036,
+    "arrivals_previous_5min": 0.005,
+    "adaptive_lights": 0.004
+  },
+  "horizon_10min": {
+    "vehicle_count": 0.438,
+    "queue_length": 0.039,
+    "average_speed_kmh": 0.009,
+    "occupancy": 0.014,
+    "density_veh_km": 0.359,
+    "waiting_time_sec": 0.018,
+    "congestion_score_current": 0.022,
+    "arrivals_last_5min": 0.08,
+    "arrivals_previous_5min": 0.013,
+    "adaptive_lights": 0.007
+  },
+  "horizon_15min": {
+    "vehicle_count": 0.303,
+    "queue_length": 0.055,
+    "average_speed_kmh": 0.019,
+    "occupancy": 0.016,
+    "density_veh_km": 0.198,
+    "waiting_time_sec": 0.032,
+    "congestion_score_current": 0.032,
+    "arrivals_last_5min": 0.302,
+    "arrivals_previous_5min": 0.029,
+    "adaptive_lights": 0.014
+  }
+}

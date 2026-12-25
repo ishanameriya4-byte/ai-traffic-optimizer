@@ -11,11 +11,8 @@ This is a pure Python module — no SUMO dependency.
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass, field
 from typing import Optional
-import yaml
-from pathlib import Path
 
 
 # ─── Data Structures ──────────────────────────────────────────────────────────
@@ -91,23 +88,11 @@ class SignalDecision:
 
 @dataclass
 class SignalConstraints:
-    """Signal timing safety constraints — loaded from signal_constraints.yaml."""
+    """Signal timing safety limits."""
     min_green_sec: float = 10.0
     max_green_sec: float = 90.0
     yellow_sec: float = 3.0
     all_red_sec: float = 2.0
-
-    @classmethod
-    def from_yaml(cls, path: Path) -> "SignalConstraints":
-        with open(path, encoding="utf-8") as f:
-            cfg = yaml.safe_load(f)
-        sc = cfg.get("signal_constraints", {})
-        return cls(
-            min_green_sec=sc.get("min_green_sec", 10.0),
-            max_green_sec=sc.get("max_green_sec", 90.0),
-            yellow_sec=sc.get("yellow_sec", 3.0),
-            all_red_sec=sc.get("all_red_sec", 2.0),
-        )
 
     @classmethod
     def default(cls) -> "SignalConstraints":
@@ -121,11 +106,13 @@ class HeuristicOptimizer:
     Weighted adaptive heuristic signal optimizer.
 
     Algorithm:
-        1. Compute a priority score for each phase (NS and EW).
-        2. Select the phase with the higher score.
-        3. Compute green duration proportional to the score ratio.
-        4. Enforce min/max green constraints.
-        5. Generate a natural-language explanation.
+        1. Score each side (NS and EW).
+        2. Keep the current green for at least min_green.
+        3. After that, switch only if cars wait on the other side and either the current
+           side is empty, the other side scores more than twice as high, or the current
+           green has reached max_green.
+        4. Suggest a green time in proportion to the score, between min and max.
+        5. Explain the decision in words.
 
     Priority score formula:
         score = w_queue    * queue_norm
@@ -142,6 +129,8 @@ class HeuristicOptimizer:
         "density": 0.20,
         "predict": 0.15,
     }
+
+    SWITCH_MARGIN = 2.0    # chosen on tuning runs that are not in the benchmark
 
     MAX_QUEUE = 50.0       # vehicles — normalization denominator
     MAX_WAITING = 300.0    # seconds
@@ -227,16 +216,22 @@ class HeuristicOptimizer:
         ew_score = self._phase_score(state, "EW")
         total_score = ns_score + ew_score
 
-        # Determine winning phase
-        recommended_phase = "NS" if ns_score >= ew_score else "EW"
-        winning_score = ns_score if recommended_phase == "NS" else ew_score
+        if current_phase == "NS":
+            other_phase, current_score, other_score = "EW", ns_score, ew_score
+            current_queue, other_queue = state.ns_pressure, state.ew_pressure
+        else:
+            other_phase, current_score, other_score = "NS", ew_score, ns_score
+            current_queue, other_queue = state.ew_pressure, state.ns_pressure
 
-        # Safety constraint: do not switch before min_green elapsed
-        if recommended_phase != current_phase:
-            if elapsed_green_sec < self.constraints.min_green_sec:
-                # Force-keep current phase
-                recommended_phase = current_phase
-                winning_score = ns_score if current_phase == "NS" else ew_score
+        # Changing the light wastes 5 seconds, so it needs a good reason
+        may_switch = elapsed_green_sec >= self.constraints.min_green_sec and other_queue > 0
+        good_reason = (
+            current_queue == 0                                             # nobody left to serve here
+            or other_score > self.SWITCH_MARGIN * current_score            # the other side is far worse
+            or elapsed_green_sec >= self.constraints.max_green_sec         # the other side waited long enough
+        )
+        recommended_phase = other_phase if may_switch and good_reason else current_phase
+        winning_score = ns_score if recommended_phase == "NS" else ew_score
 
         switched = recommended_phase != current_phase
         green_duration = self._compute_green_duration(winning_score, total_score)

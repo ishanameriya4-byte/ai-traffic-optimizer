@@ -1,50 +1,45 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Navbar } from './components/Navbar';
+import { ExperimentsPage } from './pages/ExperimentsPage';
+import { OptimizationPage } from './pages/OptimizationPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { PredictionPage } from './pages/PredictionPage';
-import { OptimizationPage } from './pages/OptimizationPage';
 import { SimulationPage } from './pages/SimulationPage';
-import { VideoAnalyticsPage } from './pages/VideoAnalyticsPage';
-import { ExperimentsPage } from './pages/ExperimentsPage';
-import { fetchIntersectionState, fetchPredictions } from './services/api';
-import { IntersectionState, CongestionPrediction } from './types';
+import { fetchState, setLevel } from './services/api';
+import { IntersectionState, Level } from './types';
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState('overview');
-  const [intersectionState, setIntersectionState] = useState<IntersectionState | null>(null);
-  const [predictions, setPredictions] = useState<CongestionPrediction[]>([]);
+  const [state, setState] = useState<IntersectionState | null>(null);
+  const [online, setOnline] = useState(true);
 
   useEffect(() => {
-    const loadData = async () => {
-      const state = await fetchIntersectionState();
-      const preds = await fetchPredictions();
-      setIntersectionState(state);
-      setPredictions(preds);
-    };
-
-    loadData();
-    const interval = setInterval(loadData, 2000);
-    return () => clearInterval(interval);
+    const load = () => fetchState()
+      .then((s) => { setState(s); setOnline(true); })
+      .catch(() => setOnline(false));
+    load();
+    const timer = setInterval(load, 2000);
+    return () => clearInterval(timer);
   }, []);
 
-  if (!intersectionState) {
+  const changeLevel = (level: Level) => setLevel(level).then(setState).catch(() => setOnline(false));
+
+  if (!state) {
     return (
       <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', color: '#9ca3af' }}>
-        Loading AI Traffic Optimizer Platform...
+        {online ? 'Loading…' : 'Cannot reach the backend. Start it and this page will connect by itself.'}
       </div>
     );
   }
 
   return (
     <div style={{ minHeight: '100vh', paddingBottom: '40px' }}>
-      <Navbar activeTab={activeTab} setActiveTab={setActiveTab} systemStatus="SYSTEM ONLINE" />
-      
+      <Navbar activeTab={activeTab} setActiveTab={setActiveTab} online={online} />
       <main style={{ maxWidth: '1400px', margin: '0 auto', padding: '0 24px' }}>
-        {activeTab === 'overview' && <OverviewPage state={intersectionState} />}
-        {activeTab === 'prediction' && <PredictionPage predictions={predictions} />}
-        {activeTab === 'optimization' && <OptimizationPage state={intersectionState} />}
+        {activeTab === 'overview' && <OverviewPage state={state} onLevel={changeLevel} />}
+        {activeTab === 'prediction' && <PredictionPage directions={Object.values(state.directions)} />}
+        {activeTab === 'optimization' && <OptimizationPage decision={state.decision} />}
         {activeTab === 'simulation' && <SimulationPage />}
-        {activeTab === 'video' && <VideoAnalyticsPage />}
         {activeTab === 'experiments' && <ExperimentsPage />}
       </main>
     </div>

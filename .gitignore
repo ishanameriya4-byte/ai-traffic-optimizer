@@ -8,7 +8,7 @@ __pycache__/
 *.pyo
 *.pyd
 *.egg-info/
-dist/
+/dist/
 build/
 .eggs/
 *.egg
@@ -25,13 +25,15 @@ env/
 
 # Node / Frontend
 node_modules/
-frontend/dist/
 frontend/.vite/
 *.tsbuildinfo
 
 # Jupyter
 .ipynb_checkpoints/
 *.ipynb
+
+# Training data (made by ml/prediction/synthetic_data.py)
+datasets/processed/*.csv
 
 # Large data files
 datasets/raw/videos/

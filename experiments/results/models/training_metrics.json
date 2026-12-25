@@ -1,26 +1,125 @@
 {
   "horizon_5min": {
-    "model_type": "xgboost",
-    "mae": 13.8331,
-    "rmse": 17.6119,
-    "r2_score": 0.4019,
-    "num_train": 2560,
-    "num_test": 640
+    "model": {
+      "mae": 4.87,
+      "rmse": 7.24,
+      "r2_score": 0.761
+    },
+    "no_change_guess": {
+      "mae": 5.71,
+      "rmse": 8.55,
+      "r2_score": 0.666
+    },
+    "by_lights": {
+      "adaptive": {
+        "model": {
+          "mae": 4.6,
+          "rmse": 7.13,
+          "r2_score": 0.765
+        },
+        "no_change_guess": {
+          "mae": 5.47,
+          "rmse": 8.22,
+          "r2_score": 0.688
+        }
+      },
+      "fixed": {
+        "model": {
+          "mae": 5.14,
+          "rmse": 7.34,
+          "r2_score": 0.753
+        },
+        "no_change_guess": {
+          "mae": 5.94,
+          "rmse": 8.87,
+          "r2_score": 0.639
+        }
+      }
+    },
+    "test_runs": 40,
+    "num_train": 61440,
+    "num_test": 15360
   },
   "horizon_10min": {
-    "model_type": "xgboost",
-    "mae": 14.1245,
-    "rmse": 17.886,
-    "r2_score": 0.4413,
-    "num_train": 2560,
-    "num_test": 640
+    "model": {
+      "mae": 6.06,
+      "rmse": 9.92,
+      "r2_score": 0.561
+    },
+    "no_change_guess": {
+      "mae": 6.95,
+      "rmse": 11.66,
+      "r2_score": 0.394
+    },
+    "by_lights": {
+      "adaptive": {
+        "model": {
+          "mae": 5.98,
+          "rmse": 10.06,
+          "r2_score": 0.539
+        },
+        "no_change_guess": {
+          "mae": 6.91,
+          "rmse": 11.63,
+          "r2_score": 0.384
+        }
+      },
+      "fixed": {
+        "model": {
+          "mae": 6.13,
+          "rmse": 9.77,
+          "r2_score": 0.576
+        },
+        "no_change_guess": {
+          "mae": 7.0,
+          "rmse": 11.69,
+          "r2_score": 0.394
+        }
+      }
+    },
+    "test_runs": 40,
+    "num_train": 61440,
+    "num_test": 15360
   },
   "horizon_15min": {
-    "model_type": "xgboost",
-    "mae": 13.5566,
-    "rmse": 17.618,
-    "r2_score": 0.4551,
-    "num_train": 2560,
-    "num_test": 640
+    "model": {
+      "mae": 7.02,
+      "rmse": 11.74,
+      "r2_score": 0.38
+    },
+    "no_change_guess": {
+      "mae": 8.12,
+      "rmse": 14.09,
+      "r2_score": 0.108
+    },
+    "by_lights": {
+      "adaptive": {
+        "model": {
+          "mae": 7.06,
+          "rmse": 12.05,
+          "r2_score": 0.339
+        },
+        "no_change_guess": {
+          "mae": 8.24,
+          "rmse": 14.39,
+          "r2_score": 0.058
+        }
+      },
+      "fixed": {
+        "model": {
+          "mae": 6.99,
+          "rmse": 11.43,
+          "r2_score": 0.413
+        },
+        "no_change_guess": {
+          "mae": 8.0,
+          "rmse": 13.79,
+          "r2_score": 0.145
+        }
+      }
+    },
+    "test_runs": 40,
+    "num_train": 61440,
+    "num_test": 15360
   }
 }

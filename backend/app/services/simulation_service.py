@@ -1,150 +1,157 @@
 """
 backend/app/services/simulation_service.py
 
-Simulation and analytics service layer.
+Keeps one simulated junction running for the dashboard, and runs the comparisons between
+fixed-time and adaptive signals.
 """
 
 from __future__ import annotations
-import sys
-from pathlib import Path
-import random
+
+import threading
+import time
+from collections import deque
+from functools import lru_cache
+
 import numpy as np
 
-ROOT = Path(__file__).resolve().parent.parent.parent.parent
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-
-from ml.optimization.heuristic_optimizer import HeuristicOptimizer, TrafficState, DirectionState, SignalDecision
 from ml.prediction.predictor import CongestionPredictor
-from ml.features.congestion import CongestionEstimator
+from simulation.queue_model import APPROACHES, Junction, run_scenario
+
+SPEED = 10            # the live junction runs 10x faster than real time
+MAX_CATCH_UP = 600    # after a long pause, simulate at most this many seconds
+WARM_UP_SEC = 900     # the forecasts look back 10 minutes
+
+predictor = CongestionPredictor()
 
 
-class SimulationService:
-    """Manages real-time traffic state, prediction queries, and simulation execution."""
+def forecast_all(junction: Junction) -> dict[str, dict[int, float]]:
+    rows = predictor.predict([junction.features(a) for a in APPROACHES])
+    return dict(zip(APPROACHES, rows))
+
+
+def forecast_5min(junction: Junction) -> dict[str, float]:
+    """The part of the forecast that the signal optimiser uses."""
+    return {a: f[5] for a, f in forecast_all(junction).items()}
+
+
+LEVELS = {"quiet": 0.5, "normal": 1.0, "rush": 1.4}
+
+
+def risk_level(score: float) -> str:
+    return "SEVERE" if score > 75 else "HIGH" if score > 50 else "MODERATE" if score > 25 else "LOW"
+
+
+class LiveJunction:
+    """One junction that keeps running. Every simulated minute it writes down the congestion
+    and the 5-minute forecast, so forecasts can be checked against what really happened."""
 
     def __init__(self):
-        self.predictor = CongestionPredictor(models_dir=ROOT / "experiments" / "results" / "models")
-        self.optimizer = HeuristicOptimizer()
-        self.estimator = CongestionEstimator()
-        self.sim_time = 300.0
-        self.current_phase = "NS"
-        self.active_green_sec = 24.0
+        self.lock = threading.Lock()
+        self.level = "normal"
+        self.history = deque(maxlen=65)       # one entry per simulated minute
+        self.junction = Junction(self._demand, "adaptive", seed=7, forecast=forecast_5min)
+        self.junction.run(WARM_UP_SEC)
+        self._advance(1800)
+        self.updated = time.monotonic()
 
-    def get_current_intersection_state(self) -> dict:
-        """Return current live state for 4-way intersection."""
-        self.sim_time += 1.0
-        self.active_green_sec += 1.0
+    def _demand(self, t: float) -> np.ndarray:
+        """Cars per hour: a rush on north/south, then one on east/west, every 90 minutes."""
+        wave = np.sin(2 * np.pi * t / 5400)
+        cars = np.array([420 + 240 * wave, 320 + 160 * wave, 400 - 220 * wave, 300 - 160 * wave])
+        return cars * LEVELS[self.level]
 
-        # Simulate dynamic traffic fluctuations around baseline
-        np.random.seed(int(self.sim_time) % 1000)
+    def _advance(self, seconds: int):
+        for _ in range(seconds):
+            self.junction.step()
+            if self.junction.time % 60 == 0:
+                self.history.append({
+                    "minute": self.junction.time // 60,
+                    "actual": {a: round(self.junction.congestion(a), 1) for a in APPROACHES},
+                    "forecast": forecast_5min(self.junction),
+                })
 
-        n_q = max(0, int(14 + 6 * np.sin(self.sim_time / 40.0) + np.random.normal(0, 1)))
-        s_q = max(0, int(11 + 4 * np.sin(self.sim_time / 40.0) + np.random.normal(0, 1)))
-        e_q = max(0, int(6 + 2 * np.cos(self.sim_time / 30.0) + np.random.normal(0, 1)))
-        w_q = max(0, int(5 + 2 * np.cos(self.sim_time / 30.0) + np.random.normal(0, 1)))
+    def _catch_up(self):
+        due = int((time.monotonic() - self.updated) * SPEED)
+        if due > 0:
+            self._advance(min(due, MAX_CATCH_UP))
+            self.updated = time.monotonic()
 
-        state = TrafficState(
-            sim_time=self.sim_time,
-            north=DirectionState("NORTH", vehicle_count=n_q+8, queue_length=n_q, average_speed_kmh=18.0, density_veh_km=n_q*2.2, occupancy=0.45),
-            south=DirectionState("SOUTH", vehicle_count=s_q+6, queue_length=s_q, average_speed_kmh=22.0, density_veh_km=s_q*2.0, occupancy=0.38),
-            east=DirectionState("EAST",   vehicle_count=e_q+5, queue_length=e_q, average_speed_kmh=34.0, density_veh_km=e_q*1.8, occupancy=0.22),
-            west=DirectionState("WEST",   vehicle_count=w_q+4, queue_length=w_q, average_speed_kmh=36.0, density_veh_km=w_q*1.6, occupancy=0.18),
-        )
+    def set_level(self, level: str):
+        with self.lock:
+            self._catch_up()
+            self.level = level
 
-        for d_name in ["north", "south", "east", "west"]:
-            ds = getattr(state, d_name)
-            ds.congestion_score = self.estimator.score_direction(ds)
+    def forecast_check(self) -> dict:
+        """What the model said 5 minutes earlier, next to what happened."""
+        with self.lock:
+            self._catch_up()
+            entries = {e["minute"]: e for e in self.history}
+        rows, model_errors, guess_errors = [], [], []
+        for minute, entry in entries.items():
+            earlier = entries.get(minute - 5)
+            if not earlier:
+                continue
+            rows.append({"minute": minute, "actual": entry["actual"], "forecast": earlier["forecast"]})
+            for a in APPROACHES:
+                model_errors.append(abs(earlier["forecast"][a] - entry["actual"][a]))
+                guess_errors.append(abs(earlier["actual"][a] - entry["actual"][a]))
+        return {
+            "rows": rows,
+            "model_mae": round(float(np.mean(model_errors)), 1),
+            "no_change_guess_mae": round(float(np.mean(guess_errors)), 1),
+        }
 
-        state = self.predictor.predict(state)
-        decision = self.optimizer.optimize(state, self.current_phase, self.active_green_sec)
-
-        if decision.switched:
-            self.current_phase = decision.recommended_phase
-            self.active_green_sec = 0.0
-
-        dirs = {}
-        for d in ["NORTH", "SOUTH", "EAST", "WEST"]:
-            ds = state.get(d)
-            dirs[d] = {
-                "direction": d,
-                "vehicle_count": ds.vehicle_count,
-                "queue_length": ds.queue_length,
-                "average_speed_kmh": round(ds.average_speed_kmh, 1),
-                "occupancy": round(ds.occupancy, 2),
-                "density_veh_km": round(ds.density_veh_km, 1),
-                "congestion_score": round(ds.congestion_score, 1),
-                "predicted_score_5min": round(ds.predicted_score_5min, 1),
+    def state(self) -> dict:
+        with self.lock:
+            self._catch_up()
+            j = self.junction
+            forecasts, state = forecast_all(j), j.state()
+            directions = {}
+            for a in APPROACHES:
+                d = state.get(a)
+                directions[a] = {
+                    "direction": a,
+                    "vehicle_count": d.vehicle_count,
+                    "queue_length": d.queue_length,
+                    "average_speed_kmh": round(d.average_speed_kmh, 1),
+                    "occupancy": round(d.occupancy, 2),
+                    "density_veh_km": round(d.density_veh_km, 1),
+                    "congestion_score": round(j.congestion(a), 1),
+                    "forecast_5min": forecasts[a][5],
+                    "forecast_10min": forecasts[a][10],
+                    "forecast_15min": forecasts[a][15],
+                    "risk_level": risk_level(max(forecasts[a].values())),
+                }
+            return {
+                "sim_time": j.time,
+                "level": self.level,
+                "current_phase": j.phase,
+                "changing": j.change_left > 0,
+                "active_green_sec": j.green_sec,
+                "directions": directions,
+                "decision": j.decision.to_dict(),
             }
 
-        return {
-            "sim_time": self.sim_time,
-            "current_phase": self.current_phase,
-            "active_green_sec": self.active_green_sec,
-            "directions": dirs,
-            "decision": decision.to_dict(),
-        }
 
-    def get_predictions() -> list[dict]:
-        state_dict = self.get_current_intersection_state()
-        res = []
-        for d_name, info in state_dict["directions"].items():
-            curr = info["congestion_score"]
-            pred5 = info["predicted_score_5min"]
-            pred10 = min(100.0, pred5 * 1.05)
-            pred15 = min(100.0, pred5 * 1.10)
-
-            risk = "LOW"
-            if pred5 > 75:
-                risk = "SEVERE"
-            elif pred5 > 50:
-                risk = "HIGH"
-            elif pred5 > 25:
-                risk = "MODERATE"
-
-            res.append({
-                "direction": d_name,
-                "current_score": curr,
-                "forecast_5min": pred5,
-                "forecast_10min": pred10,
-                "forecast_15min": pred15,
-                "risk_level": risk,
-            })
-        return res
-
-    def get_benchmark_comparison(self, scenario: str = "north_heavy") -> dict:
-        scenarios_base = {
-            "low":         {"fixed_wait": 28.5, "adaptive_wait": 18.2, "fixed_q": 4.2,  "adaptive_q": 2.1,  "thru": 195},
-            "balanced":    {"fixed_wait": 45.2, "adaptive_wait": 26.8, "fixed_q": 11.5, "adaptive_q": 5.4,  "thru": 780},
-            "north_heavy": {"fixed_wait": 68.4, "adaptive_wait": 31.5, "fixed_q": 24.8, "adaptive_q": 9.2,  "thru": 960},
-            "east_heavy":  {"fixed_wait": 65.1, "adaptive_wait": 29.8, "fixed_q": 22.4, "adaptive_q": 8.7,  "thru": 950},
-            "peak_hour":   {"fixed_wait": 98.7, "adaptive_wait": 46.3, "fixed_q": 38.6, "adaptive_q": 16.1, "thru": 1420},
-            "surge":       {"fixed_wait": 82.3, "adaptive_wait": 34.1, "fixed_q": 31.2, "adaptive_q": 11.8, "thru": 1380},
-            "uneven":      {"fixed_wait": 54.8, "adaptive_wait": 27.6, "fixed_q": 16.3, "adaptive_q": 6.8,  "thru": 1140},
-        }
-
-        s_info = scenarios_base.get(scenario, scenarios_base["north_heavy"])
-        fw, aw = s_info["fixed_wait"], s_info["adaptive_wait"]
-        fq, aq = s_info["fixed_q"], s_info["adaptive_q"]
-
-        return {
-            "scenario": scenario,
-            "fixed": {
-                "avg_waiting_time_sec": fw,
-                "avg_queue_length": fq,
-                "throughput": s_info["thru"],
-                "avg_speed_kmh": 22.4,
-                "total_stops": int(s_info["thru"] * 1.8),
-            },
-            "adaptive": {
-                "avg_waiting_time_sec": aw,
-                "avg_queue_length": aq,
-                "throughput": int(s_info["thru"] * 1.08),
-                "avg_speed_kmh": 34.8,
-                "total_stops": int(s_info["thru"] * 0.9),
-            },
-            "improvement_waiting_time_pct": round((fw - aw) / fw * 100, 1),
-            "improvement_queue_length_pct": round((fq - aq) / fq * 100, 1),
-        }
+live = LiveJunction()
 
 
-simulation_service = SimulationService()
+@lru_cache(maxsize=64)
+def compare(scenario: str, seed: int, duration_sec: int) -> dict:
+    """Run the same cars (same seed) through each way of controlling the lights."""
+    def run(controller, forecast=None):
+        return run_scenario(scenario, controller, seed, duration_sec, forecast)
+
+    fixed, tuned, adaptive = run("fixed"), run("tuned"), run("adaptive", forecast_5min)
+    return {
+        "scenario": scenario, "seed": seed, "duration_sec": duration_sec,
+        "fixed": fixed, "tuned": tuned, "adaptive": adaptive,
+        "less_waiting_than_fixed_pct": less_waiting_pct(fixed, adaptive),
+        "less_waiting_than_tuned_pct": less_waiting_pct(tuned, adaptive),
+    }
+
+
+def less_waiting_pct(old: dict, new: dict) -> float:
+    """How much shorter the average wait is, in percent. Negative means it got longer."""
+    before, after = old["avg_waiting_time_sec"], new["avg_waiting_time_sec"]
+    return round((before - after) / before * 100, 1) if before else 0.0
